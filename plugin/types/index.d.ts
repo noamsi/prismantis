@@ -17,8 +17,6 @@ declare module 'claude-code' {
       formulas: Record<string, unknown>
       dir: string
       unfolded: string[]
-      readerAt: number
-      readerTick: number
       sent: { text: string; at: number }[]
       turnEnds: { durationMs: number; at: number }[]
       setupAt: number
