@@ -590,6 +590,12 @@
       "description": "Put a copy button on code blocks, tables, diagrams, lists and quotes. Reach them with ctrl+x tab then Enter, or click where the terminal passes clicks through.",
       "default": true
     },
+    "replyNav": {
+      "type": "boolean",
+      "title": "Reply navigation",
+      "description": "Put ◄ prev and next ► at the bottom left of each reply. Pressing one scrolls the transcript to the start of the previous or next reply.",
+      "default": false
+    },
     "copyButtonStyle": {
       "type": "string",
       "title": "Copy button style",

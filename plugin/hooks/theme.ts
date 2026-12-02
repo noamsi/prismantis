@@ -84,6 +84,8 @@ export type Style = {
   textCopyButtons: boolean
   sectionCopyButtons: boolean
   promptCopyButtons: boolean
+  replyNav: boolean
+  replyNeighbours?: import('./nav').ReplyNeighbours
   htmlCopy: ClipboardBackend | null
   images: boolean
   nativeCode?: boolean
@@ -191,6 +193,7 @@ export const resolveStyle = (options: PluginOptions): Style => {
     textCopyButtons: options.textCopyButtons !== false,
     sectionCopyButtons: options.sectionCopyButtons === true,
     promptCopyButtons: options.promptCopyButtons === true,
+    replyNav: options.replyNav === true,
     htmlCopy: null,
     images: false,
     httpLinks: false,

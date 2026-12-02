@@ -15,6 +15,7 @@ import { MARK, SCRIPT_SHOW, SCRIPT_TOOL, bashEdits, chipLabel, drawScript, dropR
 import type { SetupStep } from './help'
 import { ESSENTIAL_STEPS, HINT, ISSUE_HINT, KEY_POINT_HINT, NARROW_PANE, narrowHint, SETUP_DONE, SETUP_ESSENTIALS_DONE, SETUP_MORE, SETUP_PANE_KEYS, SETUP_PANE_OPENED, THEME_PREVIEW, findSetup, helpText, languageShowcase, rtlShowcaseText, setupParts, setupSteps, setupText, showcaseText } from './help'
 import { PRESET_NAMES } from './presets'
+import { replyNeighbours, withReply } from './nav'
 import { desktopLook } from './desktop'
 import { textRows } from './layout'
 import type { Style } from './theme'
@@ -73,6 +74,7 @@ const latexDir = atom({ plugin: 'prismantis', key: 'dir' } as const, '')
 const unfolded = atom({ plugin: 'prismantis', key: 'unfolded' } as const, [] as string[])
 const sent = atom({ plugin: 'prismantis', key: 'sent' } as const, [])
 const turnEnds = atom({ plugin: 'prismantis', key: 'turnEnds' } as const, [])
+const replyIds = atom({ plugin: 'prismantis', key: 'replyIds' } as const, [] as string[])
 const setupAt = atom({ plugin: 'prismantis', key: 'setupAt' } as const, 0)
 const setupFocus = atom({ plugin: 'prismantis', key: 'setupFocus' } as const, '')
 const setupLand = atom({ plugin: 'prismantis', key: 'setupLand' } as const, '')
@@ -542,8 +544,30 @@ const drawMarkdown = ($: EngineInterface, el: ReturnType<EngineInterface['ui']['
   const tip = notes?.press ? noteTip(blocks, text => void $.ui.toast(text)) : undefined
   const elements = renderBlocks(el, notes ? { ...style, noteKey: instanceKey(notes.id) } : style, blocks, columns, drawMath(el, style, blocks, drawn), copy, folder($, el, open, false, style.folds === 'open'), tip)
   const button = reply === undefined ? null : copy(reply, 'reply', '⧉ copy reply')
-  if (!button) return elements
-  return [...elements, style.copyButtonStyle === 'hover' ? replyMarker(el, button, notes?.id) : <el.Box key="reply" alignSelf="flex-end">{button}</el.Box>]
+  const nav = reply === undefined ? null : replyNav($, el, style)
+  if (!button && !nav) return elements
+  const copyPlaced = button && (style.copyButtonStyle === 'hover' ? replyMarker(el, button, notes?.id) : <el.Box key="reply" alignSelf="flex-end">{button}</el.Box>)
+  if (!nav) return [...elements, copyPlaced!]
+  return [...elements, <el.Box key="replyrow" flexDirection="row" justifyContent="space-between">{nav}{copyPlaced ?? null}</el.Box>]
+}
+
+const replyNav = ($: EngineInterface, el: ReturnType<EngineInterface['ui']['resolve']>, style: Style): RenderElement | null => {
+  const near = style.replyNeighbours
+  if (!style.replyNav || !near || (!near.prev && !near.next)) return null
+  const look = style.copyButtonStyle === 'dim' && !drawsOwnFill(style) ? { plain: true as const, dimColor: true } : { variant: 'primary' as const }
+  const jump = (requestId: string) => () => void $.ui.scroll({ to: { requestId }, block: 'start' }).then(r => r.deny && $.ui.toast(`Could not scroll: ${r.deny}`), () => undefined)
+  return (
+    <el.Box key="nav" flexDirection="row" columnGap={2} alignSelf="flex-start">
+      {near.prev ? <el.Button key="prevreply" {...look} label="◄ prev" onPress={jump(near.prev)} /> : null}
+      {near.next ? <el.Button key="nextreply" {...look} label="next ►" onPress={jump(near.next)} /> : null}
+    </el.Box>
+  )
+}
+
+const knownReplies = async ($: EngineInterface, requestId: string): Promise<string[]> => {
+  const ids = await read($, replyIds)
+  if (!ids.includes(requestId)) $.clock.after(0, () => void update($, replyIds, list => withReply(list, requestId)).catch(() => undefined))
+  return ids
 }
 
 const SCRIPT_SAMPLE: Script = { id: 'setup', code: "const files = await $`git ls-files src`.lines()\nconst tests = files.filter(f => f.endsWith('.test.ts'))\nreturn { files: files.length, tests: tests.length }", status: 'done' }
@@ -1235,7 +1259,9 @@ export const register: Register = (on, options) => {
     const corner = reply !== undefined && markerRoom(surfaceStyle) > 0
     const columns = columnsOf(e.viewport, surfaceStyle)
     const framed = replyStyleFor(surfaceStyle, e.props.text)
-    const drawn = drawMarkdown($, el, narration ? { ...framed, narration } : framed, blocks, columns - replyRoom(framed), math, pictures, reply, open, { id: e.requestId, press: reach.marks })
+    const navigable = reply !== undefined && framed.replyNav ? await knownReplies($, e.requestId) : undefined
+    const placed = navigable ? { ...framed, replyNeighbours: replyNeighbours(navigable, e.requestId) } : framed
+    const drawn = drawMarkdown($, el, narration ? { ...placed, narration } : placed, blocks, columns - replyRoom(framed), math, pictures, reply, open, { id: e.requestId, press: reach.marks })
     return renderReply(el, framed, drawn, e.props.isFirstOfReply === true, columns, corner)
   })
 
