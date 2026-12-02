@@ -543,12 +543,15 @@ const drawMarkdown = ($: EngineInterface, el: ReturnType<EngineInterface['ui']['
   }
   const tip = notes?.press ? noteTip(blocks, text => void $.ui.toast(text)) : undefined
   const elements = renderBlocks(el, notes ? { ...style, noteKey: instanceKey(notes.id) } : style, blocks, columns, drawMath(el, style, blocks, drawn), copy, folder($, el, open, false, style.folds === 'open'), tip)
-  const button = reply === undefined ? null : copy(reply, 'reply', '⧉ copy reply')
-  const nav = reply === undefined ? null : replyNav($, el, style)
-  if (!button && !nav) return elements
-  const copyPlaced = button && (style.copyButtonStyle === 'hover' ? replyMarker(el, button, notes?.id) : <el.Box key="reply" alignSelf="flex-end">{button}</el.Box>)
-  if (!nav) return [...elements, copyPlaced!]
-  return [...elements, <el.Box key="replyrow" flexDirection="row" justifyContent="space-between">{nav}{copyPlaced ?? null}</el.Box>]
+  const row = reply === undefined ? null : replyRow($, el, style, copy(reply, 'reply', '⧉ copy reply'), notes?.id)
+  return row ? [...elements, row] : elements
+}
+
+const replyRow = ($: EngineInterface, el: ReturnType<EngineInterface['ui']['resolve']>, style: Style, button: RenderElement | null, id?: string): RenderElement | null => {
+  const nav = replyNav($, el, style)
+  const copyPlaced = button && (style.copyButtonStyle === 'hover' ? replyMarker(el, button, id) : <el.Box key="reply" alignSelf="flex-end">{button}</el.Box>)
+  if (!nav) return copyPlaced
+  return <el.Box key="replyrow" flexDirection="row" justifyContent="space-between">{nav}{copyPlaced}</el.Box>
 }
 
 const replyNav = ($: EngineInterface, el: ReturnType<EngineInterface['ui']['resolve']>, style: Style): RenderElement | null => {
@@ -564,10 +567,11 @@ const replyNav = ($: EngineInterface, el: ReturnType<EngineInterface['ui']['reso
   )
 }
 
-const knownReplies = async ($: EngineInterface, requestId: string): Promise<string[]> => {
+const withNeighbours = async ($: EngineInterface, style: Style, requestId: string): Promise<Style> => {
+  if (!style.replyNav) return style
   const ids = await read($, replyIds)
   if (!ids.includes(requestId)) $.clock.after(0, () => void update($, replyIds, list => withReply(list, requestId)).catch(() => undefined))
-  return ids
+  return { ...style, replyNeighbours: replyNeighbours(ids, requestId) }
 }
 
 const SCRIPT_SAMPLE: Script = { id: 'setup', code: "const files = await $`git ls-files src`.lines()\nconst tests = files.filter(f => f.endsWith('.test.ts'))\nreturn { files: files.length, tests: tests.length }", status: 'done' }
@@ -1259,8 +1263,7 @@ export const register: Register = (on, options) => {
     const corner = reply !== undefined && markerRoom(surfaceStyle) > 0
     const columns = columnsOf(e.viewport, surfaceStyle)
     const framed = replyStyleFor(surfaceStyle, e.props.text)
-    const navigable = reply !== undefined && framed.replyNav ? await knownReplies($, e.requestId) : undefined
-    const placed = navigable ? { ...framed, replyNeighbours: replyNeighbours(navigable, e.requestId) } : framed
+    const placed = reply === undefined ? framed : await withNeighbours($, framed, e.requestId)
     const drawn = drawMarkdown($, el, narration ? { ...placed, narration } : placed, blocks, columns - replyRoom(framed), math, pictures, reply, open, { id: e.requestId, press: reach.marks })
     return renderReply(el, framed, drawn, e.props.isFirstOfReply === true, columns, corner)
   })
